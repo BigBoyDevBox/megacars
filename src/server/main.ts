@@ -149,7 +149,16 @@ function serveStatic(req: IncomingMessage, res: ServerResponse): void {
     res.end('Client not built. Run `npm run build`, or use `npm run dev` for development.');
     return;
   }
-  let path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname);
+  } catch {
+    // Malformed %-escapes (scanners send these): not a file we have.
+    res.writeHead(400);
+    res.end();
+    return;
+  }
+  let path = normalize(decoded).replace(/^([/\\])+/, '');
   let file = join(DIST, path);
   if (!file.startsWith(DIST)) {
     res.writeHead(400);
@@ -528,7 +537,18 @@ function saveScreenshot(req: IncomingMessage, res: ServerResponse, url: URL): vo
   });
 }
 
-const server = createServer(serveStatic);
+/** One bad request must never take the server (and every race on it) down. */
+function handleRequest(req: IncomingMessage, res: ServerResponse): void {
+  try {
+    serveStatic(req, res);
+  } catch (err) {
+    console.error(`request failed: ${req.method} ${String(req.url).slice(0, 200)}`, err);
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  }
+}
+
+const server = createServer(handleRequest);
 const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 4096 });
 
 server.on('upgrade', (req, socket, head) => {
