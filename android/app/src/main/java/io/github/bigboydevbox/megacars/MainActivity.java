@@ -12,7 +12,9 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.WebView;
+import android.graphics.Color;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
 /**
@@ -25,8 +27,9 @@ import com.getcapacitor.BridgeActivity;
  *   system: Android would turn an unhandled BUTTON_B into BACK and close
  *   the app.
  * - The phone's own Back gesture or button dispatches an Escape keypress to
- *   the page (pause, back out of menus — the same as Esc on a keyboard).
- *   Leaving the app is up to the OS, never the game.
+ *   the page (pause, back out of menus — the same as Esc on a keyboard),
+ *   through an OnBackPressedCallback so predictive back is covered too.
+ *   Leaving the app is up to the OS (home, task switcher), never the game.
  */
 public class MainActivity extends BridgeActivity {
 
@@ -36,7 +39,22 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         // Racing with the screen turning off would be a bit abrupt.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // Black behind the page, also where the WebView leaves room for a display cutout.
+        getWindow().getDecorView().setBackgroundColor(Color.BLACK);
+        WebView webView = gameView();
+        if (webView != null) {
+            webView.setBackgroundColor(Color.BLACK);
+        }
         hideSystemBars();
+        // Back (button or gesture) acts like Escape in the game. Registered with the
+        // OnBackPressedDispatcher so it also works with predictive back (Android 13+,
+        // default from target SDK 36), where onBackPressed() is no longer called.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                sendEscape();
+            }
+        });
     }
 
     @Override
@@ -105,19 +123,14 @@ public class MainActivity extends BridgeActivity {
         return super.onGenericMotionEvent(event);
     }
 
-    @Override
-    public void onBackPressed() {
+    /** Escape keydown + keyup to the page (pause, back out of menus). */
+    private void sendEscape() {
         WebView webView = gameView();
-        if (webView != null) {
-            // Back acts like Escape in the game. The app is only left
-            // through the OS itself (swipe, home, task switcher).
-            long now = SystemClock.uptimeMillis();
-            webView.dispatchKeyEvent(
-                    new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0));
-            webView.dispatchKeyEvent(
-                    new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0));
+        if (webView == null) {
             return;
         }
-        super.onBackPressed();
+        long now = SystemClock.uptimeMillis();
+        webView.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0));
+        webView.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0));
     }
 }

@@ -9,6 +9,7 @@ const config: CapacitorConfig = {
   appId: 'io.github.bigboydevbox.megacars',
   appName: 'Megacars',
   webDir: 'dist',
+  backgroundColor: '#000000',
 };
 
 export default config;
