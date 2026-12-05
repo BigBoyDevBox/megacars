@@ -4,6 +4,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.InputDevice;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -88,10 +89,16 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
-    /** Whether input comes from a gamepad, joystick or D-pad. */
+    /**
+     * Whether input comes from a game controller (gamepad buttons, sticks,
+     * hat D-pad). Source constants share class bits (SOURCE_KEYBOARD,
+     * SOURCE_DPAD and SOURCE_GAMEPAD all include SOURCE_CLASS_BUTTON), so
+     * each one is compared in full; a keyboard or a TV remote is not a
+     * controller and keeps Android's normal key handling.
+     */
     private static boolean fromGameInput(int source) {
-        return (source & (InputDevice.SOURCE_GAMEPAD | InputDevice.SOURCE_JOYSTICK
-                | InputDevice.SOURCE_DPAD)) != 0;
+        return (source & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+                || (source & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
     }
 
     private WebView gameView() {
@@ -100,7 +107,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (fromGameInput(event.getSource())) {
+        // System keys (volume, Home, Back, media keys) keep their usual meaning,
+        // even when a controller sends them.
+        if (fromGameInput(event.getSource()) && !event.isSystem()) {
             WebView webView = gameView();
             if (webView != null) {
                 // Straight to the game, and handled: no BACK, no app exit.
@@ -123,14 +132,26 @@ public class MainActivity extends BridgeActivity {
         return super.onGenericMotionEvent(event);
     }
 
-    /** Escape keydown + keyup to the page (pause, back out of menus). */
+    /** Linux input scan code of the Esc key (KEY_ESC in input-event-codes.h). */
+    private static final int SCAN_CODE_ESC = 1;
+
+    /**
+     * Escape keydown + keyup to the page (pause, back out of menus). The game
+     * reads KeyboardEvent.code, which Chromium takes from the scan code, so
+     * the events carry Esc's scan code: without it the page sees code "".
+     */
     private void sendEscape() {
         WebView webView = gameView();
         if (webView == null) {
             return;
         }
         long now = SystemClock.uptimeMillis();
-        webView.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0));
-        webView.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0));
+        webView.dispatchKeyEvent(escapeKey(now, KeyEvent.ACTION_DOWN));
+        webView.dispatchKeyEvent(escapeKey(now, KeyEvent.ACTION_UP));
+    }
+
+    private static KeyEvent escapeKey(long time, int action) {
+        return new KeyEvent(time, time, action, KeyEvent.KEYCODE_ESCAPE, 0, 0,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, SCAN_CODE_ESC, 0, InputDevice.SOURCE_KEYBOARD);
     }
 }
