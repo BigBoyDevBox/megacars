@@ -4,6 +4,12 @@
   <img src="docs/images/title.png" alt="Megacars title screen" width="800">
 </p>
 
+> This repository is the **BigBoyDevBox fork** of
+> [Fidreus/megacars](https://github.com/Fidreus/megacars). On top of the
+> upstream game it adds native builds: desktop apps for macOS, Windows and
+> Linux (Electron) and an Android app (Capacitor). Everything else —
+> gameplay, the web build and the server — is unchanged.
+
 <p align="center">
   <b>Retro top-down combat racing for the browser.</b><br>
   Drift, boost, fire missiles and drop mines – alone, in split screen or online with up to eight players.
@@ -59,6 +65,107 @@ npm test           # physics, track and drift benchmark tests
 npm run typecheck
 npm run build && npm start   # production: one server for game + WebSocket on $PORT
 ```
+
+## Native builds
+
+The same game as native apps, with the web build untouched: desktop apps
+for **macOS** (dmg, zip; arm64 + x64), **Windows** (NSIS installer, zip;
+x64) and **Linux** (AppImage, deb; x64) through Electron and
+electron-builder, and an **Android** app (debug APK) through Capacitor.
+Gamepads, keyboards, mice and touchscreens work everywhere; nothing about
+the gameplay changes.
+
+**Offline by default.** A native build has no web server behind it: online
+rooms, the daily challenge, world records, published tracks and the update
+check are off (they fail as gracefully as the web game does offline), and
+everything else – racing, career, editor, split screen – runs entirely on
+the device. To point a native build at a game server, build with its
+origin: `VITE_SERVER_ORIGIN=https://example.org npm run build:native`
+(routing lives in `src/client/net/server.ts`). The server needs to allow
+the app's requests (CORS) and a WebSocket connection.
+
+### Desktop (Electron)
+
+```bash
+npm run build:native   # Vite build of dist/ with VITE_NATIVE=1
+npm run desktop:start  # build + run the Electron app locally
+npm run desktop:dist   # build + electron-builder installers for this OS
+```
+
+The app loads from a privileged `app://megacars/` scheme (registered as
+standard, secure, fetch/stream/CORS-enabled), so ES modules, module
+workers, the AudioWorklet, the WebAssembly build of libopenmpt and
+`fetch('/music/...')` all work with no web server. The renderer is fully
+sandboxed (contextIsolation on, nodeIntegration off, sandbox on) and loads
+no remote content. The window starts at 1280×720, **F11** toggles
+fullscreen, external links open in the system browser, and a second launch
+just focuses the first (single instance).
+
+`desktop:dist` writes the installers into `release/`: a `.dmg` and a `.zip`
+per architecture on macOS, an NSIS `.exe` and a `.zip` on Windows, an
+`.AppImage` and a `.deb` on Linux. Cross-building other desktop OSes is
+not supported – build on the OS you want.
+
+**Unsigned macOS builds:** the `.dmg` and `.zip` are not signed or
+notarized. The first time you open the app, macOS flags it. Right-click
+**Megacars.app → Open → Open**, or clear the quarantine flag:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Megacars.app
+```
+
+**One npm quirk:** npm 11 does not run dependency install scripts, so
+Electron's own postinstall (which downloads its binary into
+`node_modules/electron/dist`) never runs on such machines. The project's
+`postinstall` hook (and every `desktop:*` script) runs
+`scripts/electronInstall.ts` to fetch it; if `npm run desktop:start` ever
+says Electron is missing, run `node node_modules/electron/install.js`
+once.
+
+### Android (Capacitor)
+
+The app lives in `android/` (appId `io.github.bigboydevbox.megacars`,
+targetSdk 36). It needs a JDK 21 and the Android SDK (36+) with accepted
+licenses:
+
+```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home   # macOS Homebrew example
+export ANDROID_HOME=$HOME/Library/Android/sdk
+
+npm run android:sync   # native build + copy into android/ (cap sync)
+npm run android:apk    # gradle assembleDebug → android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+`android/local.properties` (the SDK path) is written on your machine and
+stays out of git. The game runs landscape (`sensorLandscape`) in immersive
+fullscreen – system bars hidden, a swipe shows them briefly – and the
+screen stays on while you race.
+
+- **Controllers:** gamepad and joystick buttons and axes (Android
+  `SOURCE_GAMEPAD` / `SOURCE_JOYSTICK` / `SOURCE_DPAD`) are forwarded to
+  the WebView, where the game's Gamepad API reads them, and are consumed
+  by the app: an unhandled **B** button would otherwise act as Back and
+  close the game. The phone's own **Back** gesture/button sends an
+  **Escape** keypress to the page (pause, back out of menus), exactly like
+  Esc on a keyboard; you leave the app only through the OS.
+- **Touch:** the on-screen controls appear on phones and tablets as usual
+  (`(pointer: coarse)`), and on any other device as soon as the first
+  touch or pen input arrives – touchscreen laptops and Windows/Linux
+  tablets get them too. Mouse, keyboard and gamepad behaviour never
+  changes.
+
+The launcher icons and splash screens are generated from
+`public/icons/icon-512.png` (along with the Electron icons) by
+`npm run icons`; the generated files are committed, so building does not
+need it.
+
+### CI
+
+`.github/workflows/native.yml` runs the tests and builds the desktop
+matrix (macOS, Windows, Ubuntu) and the Android APK on every push and
+pull request; pushing a `v*` tag attaches all installers and the APK to a
+GitHub release. macOS builds there set `CSC_IDENTITY_AUTO_DISCOVERY=false`
+and stay unsigned.
 
 ## Playing
 
