@@ -25,7 +25,16 @@ export function wsUrl(): string {
   return `${proto}://${location.host}/ws`;
 }
 
+/**
+ * The public web game. Track links (`?t=CODE`) carry the whole track, so an
+ * offline native build shares them there: its own origin (app://megacars,
+ * https://localhost) means nothing to whoever gets the link.
+ */
+export const WEB_GAME_ORIGIN = 'https://megacars.yrsel.nu';
+
 /** The origin for share and invite links (the server's when one is set). */
 export function shareOrigin(): string {
-  return origin() || location.origin;
+  const o = origin();
+  if (o) return o;
+  return import.meta.env.VITE_NATIVE === '1' ? WEB_GAME_ORIGIN : location.origin;
 }

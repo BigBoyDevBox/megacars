@@ -2,7 +2,7 @@
 // through VITE_SERVER_ORIGIN when one is configured (native builds).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiUrl, shareOrigin, wsUrl } from './server.ts';
+import { apiUrl, shareOrigin, WEB_GAME_ORIGIN, wsUrl } from './server.ts';
 
 const PAGE = { protocol: 'https:', host: 'example.org', origin: 'https://example.org' };
 
@@ -40,5 +40,19 @@ describe('server origin', () => {
     expect(apiUrl('/api/daily')).toBe('http://example.org/api/daily');
     expect(wsUrl()).toBe('ws://example.org/ws');
     expect(shareOrigin()).toBe('http://example.org');
+  });
+
+  it('an offline native build shares links to the public web game', () => {
+    vi.stubGlobal('location', { protocol: 'app:', host: 'megacars', origin: 'app://megacars' });
+    vi.stubEnv('VITE_NATIVE', '1');
+    expect(shareOrigin()).toBe(WEB_GAME_ORIGIN);
+    expect(apiUrl('/api/daily')).toBe('/api/daily');
+  });
+
+  it('a native build with a server shares links to that server', () => {
+    vi.stubGlobal('location', { protocol: 'https:', host: 'localhost', origin: 'https://localhost' });
+    vi.stubEnv('VITE_NATIVE', '1');
+    vi.stubEnv('VITE_SERVER_ORIGIN', 'https://example.org');
+    expect(shareOrigin()).toBe('https://example.org');
   });
 });
