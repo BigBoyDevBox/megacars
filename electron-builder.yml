@@ -45,6 +45,8 @@ win:
 
 linux:
   icon: desktop/build/icon.png
+  # The .deb needs a maintainer address (package.json's author has none).
+  maintainer: BigBoyDevBox <301872691+BigBoyDevBox@users.noreply.github.com>
   category: Game
   target:
     - target: AppImage
