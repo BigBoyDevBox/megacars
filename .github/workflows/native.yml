@@ -70,11 +70,31 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run android:sync
-      - run: npm run android:apk
+      # A signed release APK when the signing secrets are set (see the README),
+      # otherwise a debug APK. Debug keys are made fresh on every runner, so
+      # debug APKs from different runs cannot update one another.
+      - name: Build the APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p android/build/apk
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+            (cd android && ./gradlew assembleRelease)
+            cp android/app/build/outputs/apk/release/app-release.apk "android/build/apk/Megacars-$version.apk"
+          else
+            npm run android:apk
+            cp android/app/build/outputs/apk/debug/app-debug.apk "android/build/apk/Megacars-$version-debug.apk"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: megacars-android
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: android/build/apk/*.apk
           if-no-files-found: error
 
   release:
