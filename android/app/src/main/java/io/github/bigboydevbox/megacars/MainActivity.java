@@ -1,0 +1,123 @@
+package io.github.bigboydevbox.megacars;
+
+import android.os.Build;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.webkit.WebView;
+import androidx.activity.EdgeToEdge;
+import com.getcapacitor.BridgeActivity;
+
+/**
+ * The game in a WebView. Three things on top of Capacitor's defaults:
+ *
+ * - Immersive fullscreen: the system bars stay hidden (a swipe shows them
+ *   briefly), and the screen is kept on while the game runs.
+ * - Gamepad and joystick input reaches the WebView, where the game's Gamepad
+ *   API reads it — and it is consumed here, so it never falls through to the
+ *   system: Android would turn an unhandled BUTTON_B into BACK and close
+ *   the app.
+ * - The phone's own Back gesture or button dispatches an Escape keypress to
+ *   the page (pause, back out of menus — the same as Esc on a keyboard).
+ *   Leaving the app is up to the OS, never the game.
+ */
+public class MainActivity extends BridgeActivity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        // Racing with the screen turning off would be a bit abrupt.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        hideSystemBars();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // Immersive mode re-arms itself whenever the window regains focus
+        // (the bars were swiped in, another app came up, ...).
+        if (hasFocus) {
+            hideSystemBars();
+        }
+    }
+
+    /** System bars off; a swipe shows them only briefly. */
+    private void hideSystemBars() {
+        Window window = getWindow();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.systemBars());
+                controller.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            window.getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
+
+    /** Whether input comes from a gamepad, joystick or D-pad. */
+    private static boolean fromGameInput(int source) {
+        return (source & (InputDevice.SOURCE_GAMEPAD | InputDevice.SOURCE_JOYSTICK
+                | InputDevice.SOURCE_DPAD)) != 0;
+    }
+
+    private WebView gameView() {
+        return bridge == null ? null : bridge.getWebView();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (fromGameInput(event.getSource())) {
+            WebView webView = gameView();
+            if (webView != null) {
+                // Straight to the game, and handled: no BACK, no app exit.
+                // (Android maps an unhandled BUTTON_B to the Back key.)
+                webView.dispatchKeyEvent(event);
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean onGenericMotionEvent(MotionEvent event) {
+        if (fromGameInput(event.getSource())) {
+            WebView webView = gameView();
+            if (webView != null && webView.dispatchGenericMotionEvent(event)) {
+                return true;
+            }
+        }
+        return super.onGenericMotionEvent(event);
+    }
+
+    @Override
+    public void onBackPressed() {
+        WebView webView = gameView();
+        if (webView != null) {
+            // Back acts like Escape in the game. The app is only left
+            // through the OS itself (swipe, home, task switcher).
+            long now = SystemClock.uptimeMillis();
+            webView.dispatchKeyEvent(
+                    new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE, 0));
+            webView.dispatchKeyEvent(
+                    new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE, 0));
+            return;
+        }
+        super.onBackPressed();
+    }
+}

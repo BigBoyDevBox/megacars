@@ -28,6 +28,8 @@
     "icons": "node scripts/makeIcons.ts",
     "desktop:start": "node scripts/buildNative.ts && node scripts/electronInstall.ts && electron .",
     "desktop:dist": "node scripts/buildNative.ts && node scripts/electronInstall.ts && electron-builder --publish never",
+    "android:sync": "node scripts/buildNative.ts && cap sync android",
+    "android:apk": "cd android && ./gradlew assembleDebug",
     "sim": "node scripts/simRace.ts",
     "soak": "node scripts/netSoak.ts",
     "track": "node scripts/checkTrack.ts",
@@ -41,6 +43,9 @@
     "ws": "^8.22.0"
   },
   "devDependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/cli": "9.1.0",
+    "@capacitor/core": "9.1.0",
     "@types/node": "^26.6.5",
     "@types/three": "^0.186.0",
     "@types/ws": "^8.18.2",
