@@ -112,16 +112,20 @@ function createWindow() {
   });
 
   // No remote content in the page: anything that would leave the app scheme
-  // is stopped and opened in the system browser instead.
+  // is stopped, and web links open in the system browser instead. Other
+  // schemes (file:, custom protocol handlers) are never handed to the OS.
   const isApp = (url) => url.startsWith(`${SCHEME}://${HOST}/`);
+  const openWebLink = (url) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  };
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!isApp(url)) void shell.openExternal(url);
+    if (!isApp(url)) openWebLink(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
     if (!isApp(url)) {
       event.preventDefault();
-      void shell.openExternal(url);
+      openWebLink(url);
     }
   });
 
