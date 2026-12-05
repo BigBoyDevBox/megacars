@@ -18,6 +18,7 @@
     "dev:client": "vite",
     "dev:server": "SERVER_PORT=8787 MEGACARS_DEV=1 node --watch src/server/main.ts",
     "build": "vite build",
+    "build:native": "node scripts/buildNative.ts",
     "start": "node src/server/main.ts",
     "test": "vitest run",
     "test:watch": "vitest",
